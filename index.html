@@ -77,7 +77,9 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .meal-h h2{margin:0;font-family:var(--display);font-size:16px;letter-spacing:.01em}
 .meal-h .k{font-family:var(--num);font-size:13px;color:var(--muted)}
 .entry{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line)}
-.entry .info{flex:1;min-width:0}
+.entry .info{flex:1;min-width:0;border:0;background:none;padding:0;text-align:left}
+.entry .ed{font-size:12px;font-weight:700;color:var(--accent);margin-top:2px}
+.sheet-h h2{white-space:nowrap}
 .entry .n{font-weight:600;overflow-wrap:anywhere}
 .entry .s{font-size:12px;color:var(--muted)}
 .entry .kc{font-family:var(--num);font-weight:700;font-size:14px}
@@ -90,7 +92,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .card h2{margin:0;font-family:var(--display);font-size:17px}
 .muted{color:var(--muted)}
 .small{font-size:13px}
-label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--muted)}
+label.f,.fld{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--muted)}
 input[type=text],input[type=number],input[type=search],textarea,select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:16px}
 textarea{resize:vertical;min-height:84px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -192,10 +194,18 @@ const BUILTIN = [
 ["Pizza, cheese","1 slice",285,12,36,10],["Burger, single","1",354,17,29,17],["Chicken nuggets","6 pieces",280,14,17,17],
 ["Burrito, chicken","1",550,30,60,20],["Sushi roll, california","8 pieces",255,9,38,7],["Ramen, instant","1 pack",380,8,52,14],
 ["Mac and cheese","1 cup",310,11,40,12],["Fried rice","1 cup",238,5.5,45,4],["Spaghetti with meat sauce","1 cup",290,15,36,9],
-["Coffee, black","1 cup",2,0.3,0,0],["Latte, 2% milk","16 oz",190,12,18,7],["Orange juice","1 cup",112,1.7,26,0.5],
-["Soda, cola","12 oz can",140,0,39,0],["Beer","12 oz",153,1.6,13,0],["Wine, red","5 oz",125,0.1,4,0],
-["Energy drink","16 oz can",210,0,54,0],["Sports drink","20 oz",130,0,34,0]
+["Coffee, black","1 cup",2,0.3,0,0],["Latte, 2% milk","16 fl oz",190,12,18,7],["Orange juice","1 cup",112,1.7,26,0.5],
+["Soda, cola","12 fl oz can",140,0,39,0],["Beer","12 fl oz",153,1.6,13,0],["Wine, red","5 fl oz",125,0.1,4,0],
+["Energy drink","16 fl oz can",210,0,54,0],["Sports drink","20 fl oz",130,0,34,0]
 ];
+// Typical weight in grams of one serving, for built-in foods measured by cup, piece or slice (approximate)
+const WT = {"Egg, large":50,"Cottage cheese 2%":113,"Bacon":16,"Butter":14,"White rice, cooked":158,"Brown rice, cooked":195,"Pasta, cooked":140,
+"Bread, white":28,"Bread, whole wheat":32,"Bagel":105,"Potato, baked":173,"Sweet potato, baked":114,"French fries":117,"Cereal, corn flakes":28,
+"Granola":61,"Pancake":40,"Quinoa, cooked":185,"Banana":118,"Apple":182,"Orange":131,"Strawberries":152,"Blueberries":148,"Grapes":151,
+"Avocado":75,"Broccoli":91,"Spinach, raw":60,"Carrots":61,"Salad mix":85,"Tomato":123,"Peanut butter":32,"Olive oil":13.5,"Hummus":30,
+"Black beans, cooked":86,"Lentils, cooked":99,"Ice cream, vanilla":66,"Cookie, chocolate chip":16,"Donut, glazed":60,"Protein bar":60,
+"Pizza, cheese":107,"Burger, single":135,"Chicken nuggets":96,"Burrito, chicken":280,"Sushi roll, california":200,"Ramen, instant":85,
+"Mac and cheese":200,"Fried rice":137,"Spaghetti with meat sauce":248};
 const MEALS = ["Breakfast","Lunch","Dinner","Snacks"];
 // Lean bulk for 5'8", 155 lb: about maintenance + a small surplus, ~1 g protein per lb
 const DEFAULT_GOALS = {kcal:2400, protein:150, carbs:300, fat:65};
@@ -207,6 +217,34 @@ const el = (tag, props = {}, kids = []) => { const e = document.createElement(ta
   else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v); } for (const c of [].concat(kids)) if (c != null) e.append(c); return e; };
 const r1 = n => Math.round((+n || 0) * 10) / 10;
 const ri = n => Math.round(+n || 0);
+// ---------- amounts: grams, ounces, ml, fl oz, cups ----------
+const OZ = 28.3495, FLOZ = 29.5735;
+// unit: [base ("g" weight or "ml" volume), factor to base]
+const UNITS = { g: ["g", 1], oz: ["g", OZ], ml: ["ml", 1], "fl oz": ["ml", FLOZ], cup: ["ml", 240] };
+const unitOpts = () => Object.keys(UNITS).map(u => el("option", { value: u, text: u }));
+const sizeOf = (w, u) => { const [k, fct] = UNITS[u], v = Math.round(w * fct * 100) / 100; return k === "g" ? { grams: v, ml: 0 } : { ml: v, grams: 0 }; };
+const frac = t => t.includes("/") ? (+t.split("/")[0]) / (+t.split("/")[1]) : +t;
+const servText = f => String(f.serving || "").replace(/(\d),(\d)/g, "$1.$2");
+const typicalGrams = f => WT[f.name] && BUILTIN.some(b => b[0] === f.name && b[1] === f.serving) ? WT[f.name] : 0;
+// One serving in grams: the saved size, or read from the serving text ("100 g", "1 can (142 g)", "4 oz")
+function servingGrams(f) {
+  if (+f.grams > 0) return +f.grams;
+  if (+f.ml > 0) return 0;
+  const s = servText(f);
+  let m = s.match(/(\d+(?:\.\d+)?)\s*(?:g|grams?)\b/i); if (m) return +m[1];
+  m = s.match(/(\d+(?:\.\d+)?)\s*(?:oz|ounces?)\b/i); if (m) return +m[1] * OZ;
+  return typicalGrams(f);
+}
+// One serving in ml: the saved size, or read from the serving text ("250 ml", "12 fl oz", "1 cup")
+function servingMl(f) {
+  if (+f.ml > 0) return +f.ml;
+  const s = servText(f);
+  let m = s.match(/(\d+(?:\.\d+)?)\s*ml\b/i); if (m) return +m[1];
+  m = s.match(/(\d+(?:\.\d+)?)\s*fl\.?\s*oz\b/i); if (m) return +m[1] * FLOZ;
+  m = s.match(/(\d+\/\d+|\d+(?:\.\d+)?)\s*cups?\b/i); if (m) return frac(m[1]) * 240;
+  return 0;
+}
+const amountLabel = (e, q) => UNITS[e.unit] && e.amt ? `${r1(e.amt)} ${e.unit}` : `${q !== 1 ? r1(q) + " × " : ""}${e.serving || "1 serving"}`;
 const uid8 = () => Math.random().toString(36).slice(2, 10);
 const dkey = d => { const z = new Date(d); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 10); };
 const todayKey = () => dkey(new Date());
@@ -274,7 +312,10 @@ async function boot() {
 function normProfile(p) {
   // Goals never changed from the first version's defaults: move them to the new defaults
   const g = p.goals || {}, untouched = Object.keys(OLD_DEFAULT_GOALS).every(k => g[k] === OLD_DEFAULT_GOALS[k]);
-  return { goals: untouched ? { ...DEFAULT_GOALS } : { ...DEFAULT_GOALS, ...g }, foods: Array.isArray(p.foods) ? p.foods : [], recents: Array.isArray(p.recents) ? p.recents : [] };
+  return { goals: untouched ? { ...DEFAULT_GOALS } : { ...DEFAULT_GOALS, ...g }, foods: Array.isArray(p.foods) ? p.foods : [], recents: (Array.isArray(p.recents) ? p.recents : []).map(r => {
+    // Built-in drinks used to say "12 oz"; they are fluid ounces
+    const b = BUILTIN.find(x => x[0] === r.name && x[1] !== r.serving && x[1].replace("fl oz", "oz") === r.serving);
+    return b ? { ...r, serving: b[1] } : r; }) };
 }
 
 // ---------- totals ----------
@@ -317,8 +358,8 @@ function viewDiary(v) {
     for (const e of items) {
       const q = +e.qty || 1;
       box.append(el("div", { class: "entry" }, [
-        el("div", { class: "info" }, [el("div", { class: "n", text: e.name }),
-          el("div", { class: "s", text: `${q !== 1 ? r1(q) + " × " : ""}${e.serving || "1 serving"} · P ${r1(e.p * q)} · C ${r1(e.c * q)} · F ${r1(e.f * q)}` })]),
+        el("button", { class: "info", type: "button", "aria-label": "Edit amount of " + e.name, onclick: () => openEdit(e) }, [el("div", { class: "n", text: e.name }),
+          el("div", { class: "s", text: `${amountLabel(e, q)} · P ${r1(e.p * q)} · C ${r1(e.c * q)} · F ${r1(e.f * q)}` }), el("div", { class: "ed", text: "Edit amount" })]),
         el("span", { class: "kc", text: ri(e.kcal * q) }),
         el("button", { class: "x", "aria-label": "Remove " + e.name, text: "×", onclick: () => { state.day.entries = state.day.entries.filter(x => x.id !== e.id); saveDay(); render(); toast("Removed"); } })]));
     }
@@ -344,17 +385,24 @@ function viewFoods(v) {
   v.append(card, foodForm(f => { state.profile.foods.unshift(f); saveProfile(); render(); toast("Saved " + f.name); }));
 }
 function foodForm(onSave, title = "Create a food") {
-  const ids = { n: "ff-name", s: "ff-serv", k: "ff-kcal", p: "ff-p", c: "ff-c", f: "ff-f" };
+  const ids = { n: "ff-name", s: "ff-serv", w: "ff-w", u: "ff-u", k: "ff-kcal", p: "ff-p", c: "ff-c", f: "ff-f" };
   const form = el("form", { class: "card" }, [el("h2", { text: title }),
     el("label", { class: "f" }, ["Name", el("input", { type: "text", id: ids.n, required: true, placeholder: "e.g. Mom's lasagna" })]),
-    el("label", { class: "f" }, ["Serving", el("input", { type: "text", id: ids.s, placeholder: "e.g. 1 plate, 100 g" })]),
+    el("div", { class: "grid2" }, [
+      el("label", { class: "f" }, ["Serving (optional)", el("input", { type: "text", id: ids.s, placeholder: "e.g. 1 plate" })]),
+      weightField("Serving size", ids.w, ids.u)]),
     el("div", { class: "grid4" }, [numField("kcal", ids.k), numField("Protein g", ids.p), numField("Carbs g", ids.c), numField("Fat g", ids.f)]),
+    el("p", { class: "muted small", style: "margin:0", text: "Enter the numbers for one serving and the size on the label. Then you can log any amount in grams, ounces, ml, fl oz or cups." }),
     el("button", { class: "btn", type: "submit", text: "Save food" })]);
   form.addEventListener("submit", ev => { ev.preventDefault(); const g = id => form.querySelector("#" + id).value;
-    const f = { id: uid8(), name: g(ids.n).trim(), serving: g(ids.s).trim() || "1 serving", kcal: +g(ids.k) || 0, p: +g(ids.p) || 0, c: +g(ids.c) || 0, f: +g(ids.f) || 0 };
+    const w = +g(ids.w) || 0, u = g(ids.u), size = w ? sizeOf(w, u) : {};
+    const f = { id: uid8(), name: g(ids.n).trim(), serving: g(ids.s).trim() || (w ? `${w} ${u}` : "1 serving"), ...size, kcal: +g(ids.k) || 0, p: +g(ids.p) || 0, c: +g(ids.c) || 0, f: +g(ids.f) || 0 };
     if (!f.name) return; onSave(f); form.reset(); });
   return form;
 }
+const weightField = (lbl, idW, idU) => el("div", { class: "fld" }, [el("label", { for: idW, text: lbl }), el("div", { style: "display:flex;gap:6px" }, [
+  el("input", { type: "number", id: idW, inputmode: "decimal", min: "0", step: "any", placeholder: "e.g. 100", style: "min-width:0" }),
+  el("select", { id: idU, "aria-label": lbl + " unit", style: "width:auto;flex:none" }, unitOpts())])]);
 const numField = (lbl, id) => el("label", { class: "f" }, [lbl, el("input", { type: "number", id, inputmode: "decimal", min: "0", step: "any", placeholder: "0" })]);
 
 async function viewTrends(v) {
@@ -438,6 +486,25 @@ function openAdd(meal) {
   state.sheet = { meal: meal || (h < 11 ? "Breakfast" : h < 16 ? "Lunch" : h < 21 ? "Dinner" : "Snacks"), mode: "scan", q: "", picked: null, qty: 1, ai: null };
   renderSheet();
 }
+// Reopen a logged entry so its amount (or meal) can be changed
+function openEdit(e) {
+  const same = x => x.name === e.name && x.serving === e.serving;
+  const known = state.profile.foods.find(same) || state.profile.recents.find(same) || {};
+  const f = { ...e, grams: e.grams || known.grams || 0, ml: e.ml || known.ml || 0 };
+  state.sheet = { meal: e.meal, mode: "search", q: "", picked: f, qty: +e.qty || 1, unit: UNITS[e.unit] ? e.unit : "serving", ai: null, edit: e.id };
+  renderSheet();
+}
+function saveEdit(f, qty, amt, unit) {
+  const s = state.sheet;
+  state.day.entries = state.day.entries.map(e => {
+    if (e.id !== s.edit) return e;
+    const n = { ...e, meal: s.meal, qty, grams: servingGrams(f), ml: servingMl(f) };
+    delete n.amt; delete n.unit;
+    if (amt && UNITS[unit]) { n.amt = +amt; n.unit = unit; }
+    return n;
+  });
+  saveDay(); closeSheet(); render(); toast("Updated " + f.name);
+}
 function closeSheet() { stopScan(); state.sheet = null; $("#sheetRoot").replaceChildren(); }
 function allFoods() {
   const mine = state.profile.foods.map(f => ({ ...f, src: "mine" }));
@@ -447,11 +514,14 @@ function allFoods() {
   for (const f of [...mine, ...rec, ...built]) { const k = f.name.toLowerCase() + "|" + f.serving; if (!seen.has(k)) { seen.add(k); out.push(f); } }
   return out;
 }
-function logFood(f, qty) {
+function logFood(f, qty, amt, unit) {
   const s = state.sheet;
-  state.day.entries.push({ id: uid8(), meal: s.meal, name: f.name, serving: f.serving, kcal: r1(f.kcal), p: r1(f.p), c: r1(f.c), f: r1(f.f), qty: +qty || 1 });
+  const size = { grams: servingGrams(f), ml: servingMl(f) };
+  const entry = { id: uid8(), meal: s.meal, name: f.name, serving: f.serving, kcal: r1(f.kcal), p: r1(f.p), c: r1(f.c), f: r1(f.f), qty: +qty || 1, ...size };
+  if (amt && UNITS[unit]) { entry.amt = +amt; entry.unit = unit; }
+  state.day.entries.push(entry);
   saveDay();
-  const rec = { name: f.name, serving: f.serving, kcal: f.kcal, p: f.p, c: f.c, f: f.f };
+  const rec = { name: f.name, serving: f.serving, ...size, kcal: f.kcal, p: f.p, c: f.c, f: f.f };
   state.profile.recents = [rec, ...state.profile.recents.filter(r => !(r.name === rec.name && r.serving === rec.serving))].slice(0, 25);
   saveProfile();
 }
@@ -468,8 +538,8 @@ function renderSheet() {
   ({ scan: sheetScan, search: sheetSearch, quick: sheetQuick, ai: sheetAI })[s.mode](body);
   root.append(el("div", { class: "sheet-bg", onclick: closeSheet }),
     el("div", { class: "sheet", role: "dialog", "aria-label": "Add food" }, [el("div", { class: "in" }, [
-      el("div", { class: "sheet-h" }, [el("h2", { text: "Add to" }), mealSel, el("button", { class: "iconbtn", "aria-label": "Close", text: "×", onclick: closeSheet })]),
-      seg, body])]));
+      el("div", { class: "sheet-h" }, [el("h2", { text: s.edit ? "Edit in" : "Add to" }), mealSel, el("button", { class: "iconbtn", "aria-label": "Close", text: "×", onclick: closeSheet })]),
+      s.edit ? null : seg, body])]));
 }
 function sheetSearch(body) {
   const s = state.sheet;
@@ -482,7 +552,7 @@ function sheetSearch(body) {
     if (q) foods = foods.filter(f => f.name.toLowerCase().includes(q));
     else foods = foods.filter(f => f.src !== "built").concat(foods.filter(f => f.src === "built").slice(0, 12));
     if (!foods.length) list.append(el("div", { class: "note", text: `No match for "${s.q}". Use Quick add, or create it under My foods.` }));
-    for (const f of foods.slice(0, 60)) list.append(el("button", { class: "food", type: "button", onclick: () => { s.picked = f; s.qty = 1; renderSheet(); } }, [
+    for (const f of foods.slice(0, 60)) list.append(el("button", { class: "food", type: "button", onclick: () => { s.picked = f; s.qty = 1; s.unit = null; renderSheet(); } }, [
       el("div", { class: "info" }, [el("div", { class: "n" }, [f.name, f.src === "mine" ? el("span", { class: "tag", text: "mine" }) : f.src === "recent" ? el("span", { class: "tag", text: "recent" }) : null]),
         el("div", { class: "s", text: `${f.serving} · P ${r1(f.p)} · C ${r1(f.c)} · F ${r1(f.f)}` })]),
       el("span", { class: "kc", text: ri(f.kcal) })]));
@@ -491,21 +561,47 @@ function sheetSearch(body) {
   body.append(inp, list); draw();
 }
 function pickedView(body) {
-  const s = state.sheet, f = s.picked;
-  const qty = el("input", { type: "number", id: "qty", inputmode: "decimal", min: "0.25", step: "0.25", value: s.qty });
+  const s = state.sheet, f = s.picked, gs = servingGrams(f), ms = servingMl(f);
+  const units = [["serving", "servings"]].concat(gs ? [["g", "grams"], ["oz", "ounces"]] : [], ms ? [["ml", "ml"], ["fl oz", "fl oz"], ["cup", "cups"]] : []);
+  if (!s.unit || !units.some(([v]) => v === s.unit)) s.unit = gs ? "g" : ms ? "ml" : "serving";
+  const perServing = u => u === "serving" ? 1 : (UNITS[u][0] === "g" ? gs : ms) / UNITS[u][1];   // how many of this unit are in one serving
+  const shown = () => r1(s.qty * perServing(s.unit));
+  const qty = el("input", { type: "number", id: "qty", "aria-label": "Amount", inputmode: "decimal", min: "0", step: "any", value: shown() });
+  const unitSel = el("select", { id: "unitSel", "aria-label": "Unit", style: "width:auto" }, units.map(([v, t]) => el("option", { value: v, text: t, selected: v === s.unit })));
   const badges = el("div", { class: "mbadges" });
-  const upd = () => { const q = +qty.value || 0; s.qty = q; badges.replaceChildren(
+  const upd = () => { const q = s.qty = (+qty.value || 0) / perServing(s.unit); badges.replaceChildren(
     el("span", {}, [el("b", { text: ri(f.kcal * q) }), " kcal"]), el("span", {}, [el("span", { class: "dot", style: "background:var(--protein)" }), "P ", el("b", { text: r1(f.p * q) + "g" })]),
     el("span", {}, [el("span", { class: "dot", style: "background:var(--carbs)" }), "C ", el("b", { text: r1(f.c * q) + "g" })]),
     el("span", {}, [el("span", { class: "dot", style: "background:var(--fat)" }), "F ", el("b", { text: r1(f.f * q) + "g" })])); };
-  qty.addEventListener("input", upd);
-  const step = d => { qty.value = Math.max(0.25, r1((+qty.value || 0) + d)); upd(); };
+  let typed = false;   // a number you typed stays put when you switch units
+  qty.addEventListener("input", () => { typed = true; upd(); });
+  qty.addEventListener("focus", () => qty.select());
+  unitSel.addEventListener("change", () => { s.unit = unitSel.value; if (!typed) qty.value = shown(); upd(); });
+  const step = dir => { qty.value = Math.max(0, r1((+qty.value || 0) + dir * (s.unit === "g" || s.unit === "ml" ? 10 : 0.5))); upd(); };
+  let sizeBox = null;
+  if (!gs && !ms) {
+    const wIn = el("input", { type: "number", id: "sizeIn", inputmode: "decimal", min: "0", step: "any", placeholder: "e.g. 210", "aria-label": "Size of one serving", style: "min-width:0" });
+    const wU = el("select", { id: "sizeUnit", "aria-label": "Size unit", style: "width:auto;flex:none" }, unitOpts());
+    const setSize = () => { const w = +wIn.value || 0; if (!w) return toast("Enter the size of one serving");
+      const size = sizeOf(w, wU.value), fix = x => x.name === f.name && x.serving === f.serving ? { ...x, ...size } : x;
+      state.profile.foods = state.profile.foods.map(fix); state.profile.recents = state.profile.recents.map(fix);
+      saveProfile(); s.picked = { ...f, ...size }; s.unit = wU.value; renderSheet(); };
+    sizeBox = el("div", { class: "note", style: "display:flex;flex-direction:column;gap:8px" }, [
+      el("div", { text: "Want to use grams or oz? Enter how big 1 serving is on the label. You only do this once." }),
+      el("div", { style: "display:flex;gap:6px" }, [wIn, wU, el("button", { class: "btn", type: "button", text: "Set", onclick: setSize })])]);
+  }
+  const size = (gs ? ` = ${typicalGrams(f) === gs ? "about " : ""}${r1(gs)} g · ${r1(gs / OZ)} oz` : "") + (ms ? ` = ${r1(ms)} ml · ${r1(ms / FLOZ)} fl oz` : "");
   body.append(el("div", { class: "picked" }, [
-    el("div", {}, [el("div", { style: "font-weight:700;font-size:17px", text: f.name }), el("div", { class: "muted small", text: "Serving: " + f.serving })]),
-    el("label", { class: "f" }, ["Servings", el("div", { class: "stepper" }, [el("button", { type: "button", "aria-label": "Less", text: "−", onclick: () => step(-0.5) }), qty, el("button", { type: "button", "aria-label": "More", text: "+", onclick: () => step(0.5) })])]),
+    el("div", {}, [el("div", { style: "font-weight:700;font-size:17px", text: f.name }), el("div", { class: "muted small", text: "Serving: " + f.serving + size })]),
+    sizeBox,
+    el("div", { class: "fld" }, ["How much are you eating?", el("div", { class: "stepper" }, [el("button", { type: "button", "aria-label": "Less", text: "−", onclick: () => step(-1) }), qty, unitSel, el("button", { type: "button", "aria-label": "More", text: "+", onclick: () => step(1) })])]),
     badges,
-    el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Add to " + s.meal, onclick: () => { logFood(f, s.qty); toast(`Added ${f.name}`); closeSheet(); render(); } }),
-      el("button", { class: "btn ghost", type: "button", text: "Back", onclick: () => { s.picked = null; renderSheet(); } })])]));
+    el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: s.edit ? "Save amount" : "Add to " + s.meal, onclick: () => {
+        if (!(s.qty > 0)) return toast("Enter an amount");
+        const amt = s.unit === "serving" ? null : +qty.value;
+        if (s.edit) return saveEdit(f, s.qty, amt, s.unit);
+        logFood(f, s.qty, amt, s.unit); toast(`Added ${f.name}`); closeSheet(); render(); } }),
+      el("button", { class: "btn ghost", type: "button", text: s.edit ? "Cancel" : "Back", onclick: () => { if (s.edit) return closeSheet(); s.picked = null; renderSheet(); } })])]));
   upd();
 }
 // ---------- barcode scanning: camera + ZXing decoder, product data from Open Food Facts ----------
@@ -562,22 +658,39 @@ async function lookupBarcode(code, status) {
     const name = (brand && !title.toLowerCase().includes(brand.toLowerCase()) ? brand + " " + title : title || brand).trim() || "Scanned food " + code;
     if (state.sheet !== s) return;
     s.picked = { name: name.slice(0, 80), serving: perServing ? (p.serving_size || "1 serving") : "100 g", kcal: r1(kcal), p: r1(pick("proteins")), c: r1(pick("carbohydrates")), f: r1(pick("fat")) };
-    s.qty = 1; renderSheet();
+    s.qty = 1; s.unit = null; renderSheet();
   } catch { status.textContent = "Couldn't reach the food database. Check your connection."; }
 }
 
 function sheetQuick(body) {
-  const s = state.sheet;
+  const s = state.sheet, HINT = "Optional: fill in the label size and your amount, and the macros are worked out for you.";
   const form = el("form", { style: "display:flex;flex-direction:column;gap:10px" }, [
     el("label", { class: "f" }, ["What did you eat?", el("input", { type: "text", id: "q-name", placeholder: "e.g. Leftover tacos" })]),
     el("div", { class: "grid4" }, [numField("kcal", "q-kcal"), numField("Protein g", "q-p"), numField("Carbs g", "q-c"), numField("Fat g", "q-f")]),
+    weightField("Those numbers are for (serving size on the label)", "q-w", "q-u"),
+    weightField("How much are you eating?", "q-a", "q-au"),
+    el("div", { class: "note", id: "q-prev", role: "status", text: HINT }),
     el("label", { class: "row small", style: "font-weight:600;color:var(--muted)" }, [el("input", { type: "checkbox", id: "q-save" }), "Also save to My foods"]),
     el("button", { class: "btn", type: "submit", text: "Add to " + s.meal })]);
+  // How many label servings the typed amount is
+  const eaten = () => { const g = id => form.querySelector("#" + id).value;
+    const w = +g("q-w") || 0, a = +g("q-a") || 0, u = UNITS[g("q-u")], au = UNITS[g("q-au")];
+    if (!a) return { q: 1 };
+    if (!w) return { err: "Enter the serving size on the label too" };
+    if (u[0] !== au[0]) return { err: "Use weight for both (g, oz) or volume for both (ml, fl oz, cup)" };
+    return { q: a * au[1] / (w * u[1]), amt: a, unit: g("q-au") }; };
+  const prev = () => { const g = id => +form.querySelector("#" + id).value || 0, r = eaten();
+    form.querySelector("#q-prev").textContent = r.err ? r.err : !r.amt ? HINT
+      : `${r1(r.amt)} ${r.unit} = ${ri(g("q-kcal") * r.q)} kcal · P ${r1(g("q-p") * r.q)}g · C ${r1(g("q-c") * r.q)}g · F ${r1(g("q-f") * r.q)}g`; };
+  form.querySelector("#q-u").addEventListener("change", () => { if (!form.querySelector("#q-a").value) form.querySelector("#q-au").value = form.querySelector("#q-u").value; });
+  form.addEventListener("input", prev); form.addEventListener("change", prev);
   form.addEventListener("submit", ev => { ev.preventDefault(); const g = id => form.querySelector("#" + id).value;
-    const f = { id: uid8(), name: g("q-name").trim() || "Quick add", serving: "1 serving", kcal: +g("q-kcal") || 0, p: +g("q-p") || 0, c: +g("q-c") || 0, f: +g("q-f") || 0 };
+    const r = eaten(); if (r.err) return toast(r.err);
+    const w = +g("q-w") || 0, u = g("q-u"), size = w ? sizeOf(w, u) : {};
+    const f = { id: uid8(), name: g("q-name").trim() || "Quick add", serving: w ? `${w} ${u}` : "1 serving", ...size, kcal: +g("q-kcal") || 0, p: +g("q-p") || 0, c: +g("q-c") || 0, f: +g("q-f") || 0 };
     if (!f.kcal && !f.p && !f.c && !f.f) return toast("Enter at least the calories");
     if (form.querySelector("#q-save").checked) { state.profile.foods.unshift(f); }
-    logFood(f, 1); toast("Added " + f.name); closeSheet(); render(); });
+    logFood(f, r.q, r.amt || w || null, r.amt ? r.unit : u); toast("Added " + f.name); closeSheet(); render(); });
   body.append(form);
 }
 function sheetAI(body) {
